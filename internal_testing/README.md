@@ -103,6 +103,8 @@ internal_testing/
     tag_full.tf
     access_group_minimal.tf
     access_group_full.tf
+    unified_access_group_minimal.tf
+    unified_access_group_full.tf
     prompt_minimal.tf
     prompt_full.tf
     guardrail_minimal.tf
