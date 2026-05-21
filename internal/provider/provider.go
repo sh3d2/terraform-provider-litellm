@@ -158,6 +158,7 @@ func (p *LiteLLMProvider) Resources(ctx context.Context) []func() resource.Resou
 		NewBudgetResource,
 		NewTagResource,
 		NewAccessGroupResource,
+		NewUnifiedAccessGroupResource,
 		NewPromptResource,
 		NewGuardrailResource,
 		NewSearchToolResource,

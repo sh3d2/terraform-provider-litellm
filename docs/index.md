@@ -109,6 +109,7 @@ The LiteLLM provider supports the following resources:
 
 * [`litellm_budget`](./resources/budget.md) - Manage budget configurations
 * [`litellm_access_group`](./resources/access_group.md) - Manage model access groups
+* [`litellm_unified_access_group`](./resources/unified_access_group.md) - Manage unified access groups
 * [`litellm_tag`](./resources/tag.md) - Manage tags for organization
 
 ### AI Safety & Configuration
