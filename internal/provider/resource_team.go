@@ -27,29 +27,30 @@ type TeamResource struct {
 }
 
 type TeamResourceModel struct {
-	ID                    types.String  `tfsdk:"id"`
-	TeamAlias             types.String  `tfsdk:"team_alias"`
-	OrganizationID        types.String  `tfsdk:"organization_id"`
-	Metadata              types.Map     `tfsdk:"metadata"`
-	TPMLimit              types.Int64   `tfsdk:"tpm_limit"`
-	RPMLimit              types.Int64   `tfsdk:"rpm_limit"`
-	TPMLimitType          types.String  `tfsdk:"tpm_limit_type"`
-	RPMLimitType          types.String  `tfsdk:"rpm_limit_type"`
-	MaxBudget             types.Float64 `tfsdk:"max_budget"`
-	BudgetDuration        types.String  `tfsdk:"budget_duration"`
-	Models                types.List    `tfsdk:"models"`
-	ModelAliases          types.Map     `tfsdk:"model_aliases"`
-	ModelRPMLimit         types.Map     `tfsdk:"model_rpm_limit"`
-	ModelTPMLimit         types.Map     `tfsdk:"model_tpm_limit"`
-	Tags                  types.List    `tfsdk:"tags"`
-	Guardrails            types.List    `tfsdk:"guardrails"`
-	Prompts               types.List    `tfsdk:"prompts"`
-	Blocked               types.Bool    `tfsdk:"blocked"`
-	TeamMemberPermissions types.List    `tfsdk:"team_member_permissions"`
-	TeamMemberBudget      types.Float64 `tfsdk:"team_member_budget"`
-	TeamMemberRPMLimit    types.Int64   `tfsdk:"team_member_rpm_limit"`
-	TeamMemberTPMLimit    types.Int64   `tfsdk:"team_member_tpm_limit"`
-	RouterSettings        types.Object  `tfsdk:"router_settings"`
+	ID                         types.String  `tfsdk:"id"`
+	TeamAlias                  types.String  `tfsdk:"team_alias"`
+	OrganizationID             types.String  `tfsdk:"organization_id"`
+	Metadata                   types.Map     `tfsdk:"metadata"`
+	TPMLimit                   types.Int64   `tfsdk:"tpm_limit"`
+	RPMLimit                   types.Int64   `tfsdk:"rpm_limit"`
+	TPMLimitType               types.String  `tfsdk:"tpm_limit_type"`
+	RPMLimitType               types.String  `tfsdk:"rpm_limit_type"`
+	MaxBudget                  types.Float64 `tfsdk:"max_budget"`
+	BudgetDuration             types.String  `tfsdk:"budget_duration"`
+	Models                     types.List    `tfsdk:"models"`
+	ModelAliases               types.Map     `tfsdk:"model_aliases"`
+	ModelRPMLimit              types.Map     `tfsdk:"model_rpm_limit"`
+	ModelTPMLimit              types.Map     `tfsdk:"model_tpm_limit"`
+	Tags                       types.List    `tfsdk:"tags"`
+	Guardrails                 types.List    `tfsdk:"guardrails"`
+	Prompts                    types.List    `tfsdk:"prompts"`
+	Blocked                    types.Bool    `tfsdk:"blocked"`
+	TeamMemberPermissions      types.List    `tfsdk:"team_member_permissions"`
+	TeamMemberBudget           types.Float64 `tfsdk:"team_member_budget"`
+	TeamMemberRPMLimit         types.Int64   `tfsdk:"team_member_rpm_limit"`
+	TeamMemberTPMLimit         types.Int64   `tfsdk:"team_member_tpm_limit"`
+	RouterSettings             types.Object  `tfsdk:"router_settings"`
+	ObjectPermissionMCPServers types.List    `tfsdk:"object_permission_mcp_servers"`
 }
 
 type RouterSettingsModel struct {
@@ -189,6 +190,12 @@ func (r *TeamResource) Schema(ctx context.Context, req resource.SchemaRequest, r
 			"team_member_tpm_limit": schema.Int64Attribute{
 				Description: "Default TPM limit for team members.",
 				Optional:    true,
+			},
+			"object_permission_mcp_servers": schema.ListAttribute{
+				Description: "List of MCP server IDs assigned to this team via object_permission.",
+				Optional:    true,
+				Computed:    true,
+				ElementType: types.StringType,
 			},
 			"router_settings": schema.SingleNestedAttribute{
 				Description: "Router settings for the team, including fallback configurations. " +
@@ -490,6 +497,14 @@ func (r *TeamResource) buildTeamRequest(ctx context.Context, data *TeamResourceM
 		teamReq["router_settings"] = map[string]interface{}{}
 	}
 
+	if !data.ObjectPermissionMCPServers.IsNull() && !data.ObjectPermissionMCPServers.IsUnknown() {
+		var servers []string
+		data.ObjectPermissionMCPServers.ElementsAs(ctx, &servers, false)
+		teamReq["object_permission"] = map[string]interface{}{
+			"mcp_servers": servers,
+		}
+	}
+
 	return teamReq
 }
 
@@ -710,6 +725,25 @@ func (r *TeamResource) readTeam(ctx context.Context, data *TeamResourceModel) er
 		data.RouterSettings = parseRouterSettingsFromAPI(rs)
 	} else {
 		data.RouterSettings = types.ObjectNull(routerSettingsAttrTypes)
+	}
+
+	// Handle object_permission fields
+	if objPerm, ok := teamInfo["object_permission"].(map[string]interface{}); ok {
+		if serversRaw, ok := objPerm["mcp_servers"].([]interface{}); ok && len(serversRaw) > 0 {
+			serversList := make([]attr.Value, 0, len(serversRaw))
+			for _, s := range serversRaw {
+				if str, ok := s.(string); ok {
+					serversList = append(serversList, types.StringValue(str))
+				}
+			}
+			data.ObjectPermissionMCPServers, _ = types.ListValue(types.StringType, serversList)
+		} else if !data.ObjectPermissionMCPServers.IsNull() {
+			data.ObjectPermissionMCPServers, _ = types.ListValue(types.StringType, []attr.Value{})
+		}
+	} else {
+		if data.ObjectPermissionMCPServers.IsUnknown() {
+			data.ObjectPermissionMCPServers, _ = types.ListValue(types.StringType, []attr.Value{})
+		}
 	}
 
 	// Fetch permissions separately - preserve null when API returns empty and config didn't specify permissions

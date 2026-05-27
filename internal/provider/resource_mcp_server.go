@@ -57,7 +57,7 @@ type MCPServerResourceModel struct {
 	// New fields for expanded API support
 	Credentials      types.Map    `tfsdk:"credentials"`
 	AllowedTools     types.List   `tfsdk:"allowed_tools"`
-	ExtraHeaders     types.Map    `tfsdk:"extra_headers"`
+	ExtraHeaders     types.List   `tfsdk:"extra_headers"`
 	StaticHeaders    types.Map    `tfsdk:"static_headers"`
 	AuthorizationURL types.String `tfsdk:"authorization_url"`
 	TokenURL         types.String `tfsdk:"token_url"`
@@ -163,8 +163,8 @@ func (r *MCPServerResource) Schema(ctx context.Context, req resource.SchemaReque
 				Computed:    true,
 				ElementType: types.StringType,
 			},
-			"extra_headers": schema.MapAttribute{
-				Description: "Extra headers to send with requests to the MCP server.",
+			"extra_headers": schema.ListAttribute{
+				Description: "Extra header names to forward with requests to the MCP server.",
 				Optional:    true,
 				Computed:    true,
 				ElementType: types.StringType,
@@ -450,7 +450,7 @@ func (r *MCPServerResource) buildMCPServerRequest(ctx context.Context, data *MCP
 	}
 
 	if !data.ExtraHeaders.IsNull() && !data.ExtraHeaders.IsUnknown() {
-		var extraHeaders map[string]string
+		var extraHeaders []string
 		data.ExtraHeaders.ElementsAs(ctx, &extraHeaders, false)
 		if len(extraHeaders) > 0 {
 			mcpReq["extra_headers"] = extraHeaders
@@ -620,16 +620,16 @@ func (r *MCPServerResource) readMCPServer(ctx context.Context, data *MCPServerRe
 	}
 
 	// Handle extra_headers - preserve null when API returns empty and config didn't specify
-	if extraHeaders, ok := result["extra_headers"].(map[string]interface{}); ok && len(extraHeaders) > 0 {
-		headersMap := make(map[string]attr.Value)
-		for k, v := range extraHeaders {
-			if str, ok := v.(string); ok {
-				headersMap[k] = types.StringValue(str)
+	if extraHeaders, ok := result["extra_headers"].([]interface{}); ok && len(extraHeaders) > 0 {
+		headers := make([]attr.Value, len(extraHeaders))
+		for i, h := range extraHeaders {
+			if str, ok := h.(string); ok {
+				headers[i] = types.StringValue(str)
 			}
 		}
-		data.ExtraHeaders, _ = types.MapValue(types.StringType, headersMap)
+		data.ExtraHeaders, _ = types.ListValue(types.StringType, headers)
 	} else if data.ExtraHeaders.IsUnknown() {
-		data.ExtraHeaders, _ = types.MapValue(types.StringType, map[string]attr.Value{})
+		data.ExtraHeaders, _ = types.ListValue(types.StringType, []attr.Value{})
 	}
 
 	// Handle static_headers - preserve null when API returns empty and config didn't specify
