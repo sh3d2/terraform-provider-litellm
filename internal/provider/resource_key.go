@@ -66,11 +66,12 @@ type KeyResourceModel struct {
 	ModelMaxBudget           types.Map     `tfsdk:"model_max_budget"`
 	ModelRPMLimit            types.Map     `tfsdk:"model_rpm_limit"`
 	ModelTPMLimit            types.Map     `tfsdk:"model_tpm_limit"`
-	Guardrails               types.List    `tfsdk:"guardrails"`
-	Prompts                  types.List    `tfsdk:"prompts"`
-	EnforcedParams           types.List    `tfsdk:"enforced_params"`
-	Tags                     types.List    `tfsdk:"tags"`
-	Blocked                  types.Bool    `tfsdk:"blocked"`
+	Guardrails                  types.List    `tfsdk:"guardrails"`
+	Prompts                     types.List    `tfsdk:"prompts"`
+	EnforcedParams              types.List    `tfsdk:"enforced_params"`
+	Tags                        types.List    `tfsdk:"tags"`
+	Blocked                     types.Bool    `tfsdk:"blocked"`
+	ObjectPermissionMCPServers  types.List    `tfsdk:"object_permission_mcp_servers"`
 }
 
 func (r *KeyResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -261,6 +262,12 @@ func (r *KeyResource) Schema(ctx context.Context, req resource.SchemaRequest, re
 				Description: "Whether the key is blocked.",
 				Optional:    true,
 				Computed:    true,
+			},
+			"object_permission_mcp_servers": schema.ListAttribute{
+				Description: "List of MCP server IDs this key is allowed to access via object_permission.",
+				Optional:    true,
+				Computed:    true,
+				ElementType: types.StringType,
 			},
 		},
 	}
@@ -658,6 +665,14 @@ func (r *KeyResource) buildKeyRequest(ctx context.Context, data *KeyResourceMode
 		}
 	}
 
+	if !data.ObjectPermissionMCPServers.IsNull() && !data.ObjectPermissionMCPServers.IsUnknown() {
+		var servers []string
+		data.ObjectPermissionMCPServers.ElementsAs(ctx, &servers, false)
+		keyReq["object_permission"] = map[string]interface{}{
+			"mcp_servers": servers,
+		}
+	}
+
 	// Handle service account
 	if !data.ServiceAccountID.IsNull() && !data.ServiceAccountID.IsUnknown() && data.ServiceAccountID.ValueString() != "" {
 		saID := data.ServiceAccountID.ValueString()
@@ -1003,6 +1018,25 @@ func (r *KeyResource) readKey(ctx context.Context, data *KeyResourceModel) error
 		data.ModelTPMLimit, _ = types.MapValue(types.Int64Type, tpmMap)
 	} else if data.ModelTPMLimit.IsUnknown() {
 		data.ModelTPMLimit, _ = types.MapValue(types.Int64Type, map[string]attr.Value{})
+	}
+
+	// Handle object_permission.mcp_servers
+	if objPerm, ok := info["object_permission"].(map[string]interface{}); ok {
+		if serversRaw, ok := objPerm["mcp_servers"].([]interface{}); ok && len(serversRaw) > 0 {
+			serversList := make([]attr.Value, 0, len(serversRaw))
+			for _, s := range serversRaw {
+				if str, ok := s.(string); ok {
+					serversList = append(serversList, types.StringValue(str))
+				}
+			}
+			data.ObjectPermissionMCPServers, _ = types.ListValue(types.StringType, serversList)
+		} else if !data.ObjectPermissionMCPServers.IsNull() {
+			data.ObjectPermissionMCPServers, _ = types.ListValue(types.StringType, []attr.Value{})
+		}
+	} else {
+		if data.ObjectPermissionMCPServers.IsUnknown() {
+			data.ObjectPermissionMCPServers, _ = types.ListValue(types.StringType, []attr.Value{})
+		}
 	}
 
 	return nil
